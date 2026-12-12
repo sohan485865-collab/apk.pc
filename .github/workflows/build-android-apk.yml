@@ -1,1 +1,92 @@
+name: Build Offline Android APK
 
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup Java 21 (for Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Build Web Bundle & Clean APK Assets (Excludes Keygen)
+        run: npm run build && npm run build:apk
+
+      - name: Generate Android Native Project (Capacitor)
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Android App Icons & Tailscale Cleartext HTTP
+        run: |
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$dir"
+            cp public/pwa-192x192.png "android/app/src/main/res/$dir/ic_launcher.png"
+            cp public/pwa-192x192.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+            cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+          done
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
+            sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$MANIFEST"
+          fi
+
+      - name: Build Installable Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare Release Files
+        run: |
+          mkdir -p release-output
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-output/PharmaCare-Pro-Android.apk
+          cp public/downloads/PharmaCare-Offline.html release-output/PharmaCare-Pro-Offline.html
+
+      - name: Upload Client Android APK (No Keygen Included)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PharmaCare-Pro-Android-APK
+          path: release-output/PharmaCare-Pro-Android.apk
+          retention-days: 90
+
+      - name: Upload Client Offline HTML Edition
+        uses: actions/upload-artifact@v4
+        with:
+          name: PharmaCare-Pro-Offline-HTML
+          path: release-output/PharmaCare-Pro-Offline.html
+          retention-days: 90
+
+      - name: Upload Seller-Only License Keygen
+        uses: actions/upload-artifact@v4
+        with:
+          name: SELLER-ONLY-License-Keygen
+          path: public/PharmaCare-Keygen.html
+          retention-days: 90
