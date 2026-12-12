@@ -40,9 +40,9 @@ jobs:
             (yes || true) | "$SDKMGR" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Install Dependencies
-        run: npm install
-
+       - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+        
       - name: Build Web Bundle & Clean APK Assets (Excludes Keygen)
         run: npm run build && npm run build:apk
 
